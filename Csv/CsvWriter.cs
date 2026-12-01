@@ -65,7 +65,7 @@ public sealed class CsvRecordWriter : RecordWriterBase
             }
 
             if (header.Count == 0)
-                continue;
+                continue; 
 
             Dictionary<string, object?> row = new Dictionary<string, object?>(StringComparer.Ordinal);
 
@@ -78,8 +78,8 @@ public sealed class CsvRecordWriter : RecordWriterBase
 
                 if (headerNames.Contains(field.Key) == false)
                 {
-                    throw new WriteException($"В записи №{count} есть поле '{field.Key}', которого не было в первой записи. " +
-                                             "Заголовок CSV нельзя расширить в потоковом режиме: задайте список колонок через маппинг.");
+                    throw new WriteException($"В записи №{count} есть поле '{field.Key}', которого не было в первой записи. " + 
+                                             "Заголовок CSV нельзя расширить в потоковом режиме: используйте записи с фиксированным набором полей.");
                 }
 
                 row[field.Key] = field.Value;
@@ -90,7 +90,7 @@ public sealed class CsvRecordWriter : RecordWriterBase
 
         return count;
     }
-
+    
     private static void Flatten(string prefix, object? value, List<KeyValuePair<string, object?>> target)
     {
         DataRecord? record = value as DataRecord;

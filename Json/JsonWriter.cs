@@ -30,7 +30,7 @@ public sealed class JsonRecordWriter : RecordWriterBase
         options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
 
         int count = 0;
-
+        
         const int FlushEvery = 1000;
 
         try

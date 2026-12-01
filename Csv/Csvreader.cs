@@ -7,7 +7,7 @@ using DataConverter.Models;
 
 namespace DataConverter.Csv;
 
-public sealed class CsvRecordReader : RecordReaderBase
+public class CsvRecordReader : RecordReaderBase
 {
     private readonly char _delimiter;
 
@@ -29,6 +29,7 @@ public sealed class CsvRecordReader : RecordReaderBase
     {
         int line = 1;
 
+        // BOM в начале файла (Excel/Блокнот) пропускаем.
         if (input.Peek() == '\uFEFF')
             input.Read();
 
@@ -40,7 +41,7 @@ public sealed class CsvRecordReader : RecordReaderBase
             List<string?>? fields = ReadRow(input, ref line, out rowLine);
 
             if (fields == null)
-                yield break;
+                yield break; // конец файла
 
             if (header == null)
             {

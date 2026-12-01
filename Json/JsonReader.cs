@@ -118,13 +118,29 @@ public sealed class JsonRecordReader : RecordReaderBase
         catch (JsonException ex)
         {
             int line = startLine + (int)(ex.LineNumber ?? 0);
-            throw new InvalidSourceFormatException("JSON", ex.Message, line, ex);
+            throw new InvalidSourceFormatException("JSON", Describe(ex), line, ex);
         }
         finally
         {
             if (document != null)
                 document.Dispose();
         }
+    }
+
+    private static string Describe(JsonException ex)
+    {
+        var message = ex.Message;
+
+        // System.Text.Json дописывает к сообщению служебные координаты;
+        // строка уже указана отдельно, поэтому хвост не нужен.
+        var cut = message.IndexOf(" LineNumber:", StringComparison.Ordinal);
+        if (cut > 0)
+            message = message[..cut].TrimEnd(' ', '.');
+
+        if (message.Contains("trailing comma", StringComparison.OrdinalIgnoreCase))
+            return "лишняя запятая перед закрывающей скобкой";
+
+        return message;
     }
 
     private static void MoveToValue(JsonScanner scanner, string path)

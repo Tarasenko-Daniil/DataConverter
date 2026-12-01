@@ -2,13 +2,17 @@
  
 namespace DataConverter.Formats;
  
-public class FormatOptions
+public class FormatOptions 
 {
-    public string? RecordPath { get;}
-    public string? RootName { get;}
+    public string? RecordPath { get; init; }
+    public string? RootName { get; init; }   
+ 
+    public string? RecordName { get; init; } 
+    public char Delimiter { get; init; } = ','; 
+    public bool SanitizeFormulas { get; init; }
 }
  
-public class ValueFormatter
+public static class ValueFormatter
 {
     public static string Format(object? value)
     {
@@ -36,14 +40,15 @@ public class ValueFormatter
  
         if (value is IFormattable formattable)
             return formattable.ToString(null, CultureInfo.InvariantCulture);
-
+ 
         var result = value.ToString();
-
+ 
         if (result is null)
         {
             return string.Empty;
         }
-
+ 
         return result;
     }
+    
 }

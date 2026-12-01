@@ -1,11 +1,11 @@
 ﻿namespace DataConverter.Main;
 
 using System.Text;
+using DataConverter.Core;
 using DataConverter.Exceptions;
 using DataConverter.Formats;
-using DataConverter.Models;
 using DataConverter.UI;
-internal static class Program
+static class Program
 {
     private static int Main(string[] args)
     {
@@ -47,87 +47,25 @@ internal static class Program
 
         var input = a.Positional[0];
         var output = a.Positional[1];
-        var from = a.Get("from") ?? Detect(input);
-        var to = a.Get("to") ?? Detect(output);
-        var options = a.ToOptions();
+        var from = a.Get("from") ?? ConverterFactory.Detect(input);
+        var to = a.Get("to") ?? ConverterFactory.Detect(output);
+        var count = ConversionService.ConvertFile(input, output, from, to, a.ToOptions());
 
-        IReadOnlyList<DataRecord> records;
-        using (var reader = new StreamReader(input, Encoding.UTF8))
-            records = ConverterFactory.CreateReader(from, options).Read(reader);
-
-        using (var writer = new StreamWriter(output, false, new UTF8Encoding(false)))
-            ConverterFactory.CreateWriter(to, options).Write(records, writer);
-
-        Console.WriteLine($"{from} -> {to}: записей {records.Count}, результат: {output}");
+        Console.WriteLine($"{from} -> {to}: записей {count}, результат: {output}");
         return 0;
     }
 
     private static int RoundTripCommand(Args a)
     {
-        if (a.Positional.Count != 1 || a.Get("via") is null)
+        var via = a.Get("via");
+        if (a.Positional.Count != 1 || via is null)
             return Fail("roundtrip: нужно <файл> --via <json|xml|csv>.");
 
         var path = a.Positional[0];
-        var from = a.Get("from") ?? Detect(path);
-        var options = a.ToOptions();
-
-        IReadOnlyList<DataRecord> records;
-        using (var reader = new StreamReader(path, Encoding.UTF8))
-            records = ConverterFactory.CreateReader(from, options).Read(reader);
-
-        var mid = new FormatOptions { Delimiter = options.Delimiter };
-        Report(records, from, a.Get("via")!, mid, showText: a.Flags.ContainsKey("show"));
+        var from = a.Get("from") ?? ConverterFactory.Detect(path);
+        var result = ConversionService.RoundTrip(path, from, via, a.ToOptions());
+        Consoleui.PrintRoundTrip(from, via, result, showText: a.Flags.ContainsKey("show"));
         return 0;
-    }
-
-    internal static void Report(IReadOnlyList<DataRecord> original, string a, string via, FormatOptions options, bool showText)
-    {
-        var viaText = ConverterFactory.WriteString(via, original, options);
-        var viaRecords = ConverterFactory.ReadString(via, viaText, options);
-        var backText = ConverterFactory.WriteString(a, viaRecords, options);
-        var back = ConverterFactory.ReadString(a, backText, options);
-
-        Console.WriteLine($"==== {a} -> {via} -> {a} ====");
-
-        if (showText)
-        {
-            Console.WriteLine($"--- промежуточный {via}:\n{viaText}");
-            Console.WriteLine($"--- обратно в {a}:\n{backText}");
-        }
-
-        var before = RecordDump.Lines(original, typed: true);
-        var after = RecordDump.Lines(back, typed: true);
-
-        if (before.SequenceEqual(after))
-        {
-            Console.WriteLine("OK: без потерь.\n");
-            return;
-        }
-
-        if (RecordDump.Lines(original, typed: false).SequenceEqual(RecordDump.Lines(back, typed: false)))
-        {
-            Console.WriteLine("Структура сохранилась, потеряны только типы (числа/bool стали строками):");
-        }
-        else
-        {
-            Console.WriteLine("ДАННЫЕ ИЗМЕНИЛИСЬ:");
-        }
-
-        foreach (var line in RecordDump.Diff(before, after))
-            Console.WriteLine("  " + line);
-        Console.WriteLine();
-    }
-
-    internal static string Detect(string path)
-    {
-        var ext = Path.GetExtension(path).ToLowerInvariant();
-        return ext switch
-        {
-            ".json" => "json",
-            ".xml" => "xml",
-            ".csv" => "csv",
-            _ => throw new ArgumentException($"Не могу определить формат по расширению '{ext}', укажи --from / --to.")
-        };
     }
 
     private static int Fail(string message)
@@ -154,7 +92,7 @@ internal static class Program
             """);
     }
 
-    private sealed class Args
+    private class Args
     {
         public List<string> Positional { get; } = new();
         public Dictionary<string, string> Flags { get; } = new(StringComparer.Ordinal);

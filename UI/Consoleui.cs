@@ -1,16 +1,17 @@
 ﻿namespace DataConverter.UI;
 
+using System.Diagnostics;
 using System.Text;
+using DataConverter.Core;
 using DataConverter.Exceptions;
 using DataConverter.Formats;
-using DataConverter.Models;
 using DataConverter.Main;
 
-/// <summary>Интерактивное консольное меню (запускается, если программа вызвана без аргументов).</summary>
 internal sealed class Consoleui
 {
     private const int PreviewLines = 40;
     private const int DumpLimit = 200;
+    private const long InMemoryWarnBytes = 50L * 1024 * 1024;
 
     public int Run()
     {
@@ -75,16 +76,12 @@ internal sealed class Consoleui
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
 
-        var options = new FormatOptions();
+        Console.WriteLine($"Конвертация {from} -> {to}, {FormatSize(new FileInfo(input).Length)}...");
+        var watch = Stopwatch.StartNew();
+        var count = ConversionService.ConvertFile(input, output, from, to, new FormatOptions());
+        watch.Stop();
 
-        IReadOnlyList<DataRecord> records;
-        using (var reader = new StreamReader(input, Encoding.UTF8))
-            records = ConverterFactory.CreateReader(from, options).Read(reader);
-
-        using (var writer = new StreamWriter(output, false, new UTF8Encoding(false)))
-            ConverterFactory.CreateWriter(to, options).Write(records, writer);
-
-        Console.WriteLine($"Готово: {from} -> {to}, записей: {records.Count}, файл: {Path.GetFullPath(output)}");
+        Console.WriteLine($"Готово: {from} -> {to}, записей: {count}, файл: {Path.GetFullPath(output)}, время: {FormatSeconds(watch.Elapsed)}");
 
         if (Confirm("Показать результат?", true))
             Preview(output);
@@ -95,18 +92,48 @@ internal sealed class Consoleui
         var input = PickFile("Входной файл");
         if (input is null) return;
 
+        if (!ConfirmInMemory(input, "round-trip")) return;
+
         var from = ResolveFormat(input, "Формат входного файла");
         var via = AskFormat("Промежуточный формат", from == "json" ? "xml" : "json");
         var show = Confirm("Показывать промежуточные тексты?", false);
 
-        var options = new FormatOptions();
-
-        IReadOnlyList<DataRecord> records;
-        using (var reader = new StreamReader(input, Encoding.UTF8))
-            records = ConverterFactory.CreateReader(from, options).Read(reader);
-
+        var result = ConversionService.RoundTrip(input, from, via, new FormatOptions());
         Console.WriteLine();
-        Program.Report(records, from, via, options, show);
+        PrintRoundTrip(from, via, result, show);
+    }
+
+    internal static void PrintRoundTrip(string from, string via, RoundTripResult result, bool showText)
+    {
+        Console.WriteLine($"==== {from} -> {via} -> {from} ====");
+
+        if (showText)
+        {
+            Console.WriteLine($"--- промежуточный {via}:\n{result.ViaText}");
+            Console.WriteLine($"--- обратно в {from}:\n{result.BackText}");
+        }
+
+        var before = RecordDump.Lines(result.Original, typed: true);
+        var after = RecordDump.Lines(result.Back, typed: true);
+
+        if (before.SequenceEqual(after))
+        {
+            Console.WriteLine("OK: без потерь.\n");
+            return;
+        }
+
+        if (RecordDump.Lines(result.Original, typed: false).SequenceEqual(RecordDump.Lines(result.Back, typed: false)))
+        {
+            Console.WriteLine("Структура сохранилась, потеряны только типы (числа/bool стали строками):");
+        }
+        else
+        {
+            Console.WriteLine("ДАННЫЕ ИЗМЕНИЛИСЬ:");
+        }
+
+        foreach (var line in RecordDump.Diff(before, after))
+            Console.WriteLine("  " + line);
+        Console.WriteLine();
     }
 
     private void ViewFile()
@@ -114,11 +141,11 @@ internal sealed class Consoleui
         var input = PickFile("Файл для просмотра");
         if (input is null) return;
 
+        if (!ConfirmInMemory(input, "просмотр")) return;
+
         var from = ResolveFormat(input, "Формат файла");
 
-        IReadOnlyList<DataRecord> records;
-        using (var reader = new StreamReader(input, Encoding.UTF8))
-            records = ConverterFactory.CreateReader(from, new FormatOptions()).Read(reader);
+        var records = ConversionService.ReadFile(input, from, new FormatOptions());
 
         Console.WriteLine($"Записей: {records.Count}");
 
@@ -195,7 +222,7 @@ internal sealed class Consoleui
     {
         try
         {
-            return Program.Detect(path);
+            return ConverterFactory.Detect(path);
         }
         catch (ArgumentException)
         {
@@ -252,6 +279,25 @@ internal sealed class Consoleui
     private static void Warn(string message)
     {
         Console.WriteLine("! " + message);
+    }
+
+    private static string FormatSize(long bytes) =>
+        bytes >= 1024L * 1024 * 1024 ? $"{bytes / 1024.0 / 1024 / 1024:F2} ГБ"
+        : bytes >= 1024L * 1024 ? $"{bytes / 1024.0 / 1024:F1} МБ"
+        : $"{bytes / 1024.0:F0} КБ";
+
+    private static string FormatSeconds(TimeSpan elapsed) =>
+        elapsed.TotalSeconds < 0.1 ? "< 0,1 с" : $"{elapsed.TotalSeconds:F1} с";
+
+    private static bool ConfirmInMemory(string path, string action)
+    {
+        var size = new FileInfo(path).Length;
+        if (size <= InMemoryWarnBytes)
+            return true;
+
+        Warn($"Файл {FormatSize(size)}: режим «{action}» загружает документ в память целиком.");
+        Console.WriteLine("  Для больших файлов используйте пункт 1: конвертация работает потоково.");
+        return Confirm("Всё равно продолжить?", false);
     }
 
     private static string Unquote(string s) => s.Trim().Trim('"');

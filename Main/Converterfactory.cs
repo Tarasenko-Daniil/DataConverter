@@ -1,54 +1,82 @@
 ﻿namespace DataConverter.Main;
 
-using System.Globalization;
 using System.Text;
 using DataConverter.Csv;
 using DataConverter.Formats;
 using DataConverter.Json;
 using DataConverter.Models;
 using DataConverter.Xml;
+
 public static class ConverterFactory
 {
     public static readonly string[] Formats = { "json", "xml", "csv" };
 
+    public static string Detect(string path)
+    {
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+
+        if (ext == ".json")
+            return "json";
+
+        if (ext == ".xml")
+            return "xml";
+
+        if (ext == ".csv")
+            return "csv";
+
+        throw new ArgumentException("Неизвестный формат файла: " + ext);
+    }
+
     public static IRecordReader CreateReader(string format, FormatOptions options)
     {
-        return format.ToLowerInvariant() switch
-        {
-            "json" => new JsonRecordReader(options),
-            "xml" => new XmlRecordReader(options),
-            "csv" => new CsvRecordReader(options),
-            _ => throw new ArgumentException($"Неизвестный формат: '{format}'.")
-        };
+        format = format.ToLowerInvariant();
+
+        if (format == "json")
+            return new JsonRecordReader(options);
+
+        if (format == "xml")
+            return new XmlRecordReader(options);
+
+        if (format == "csv")
+            return new CsvRecordReader(options);
+
+        throw new ArgumentException("Неизвестный формат: " + format);
     }
 
     public static IRecordWriter CreateWriter(string format, FormatOptions options)
     {
-        return format.ToLowerInvariant() switch
-        {
-            "json" => new JsonRecordWriter(options),
-            "xml" => new XmlRecordWriter(options),
-            "csv" => new CsvRecordWriter(options),
-            _ => throw new ArgumentException($"Неизвестный формат: '{format}'.")
-        };
+        format = format.ToLowerInvariant();
+
+        if (format == "json")
+            return new JsonRecordWriter(options);
+
+        if (format == "xml")
+            return new XmlRecordWriter(options);
+
+        if (format == "csv")
+            return new CsvRecordWriter(options);
+
+        throw new ArgumentException("Неизвестный формат: " + format);
     }
 
     public static IReadOnlyList<DataRecord> ReadString(string format, string text, FormatOptions? options = null)
     {
+        List<DataRecord> result = new List<DataRecord>();
+
         using var reader = new StringReader(text);
-        return CreateReader(format, options ?? new FormatOptions()).Read(reader);
+
+        foreach (DataRecord record in CreateReader(format, options ?? new FormatOptions()).Read(reader))
+        {
+            result.Add(record);
+        }
+
+        return result;
     }
 
-    public static string WriteString(string format, IReadOnlyList<DataRecord> records, FormatOptions? options = null)
+    public static string WriteString(string format, IEnumerable<DataRecord> records, FormatOptions? options = null)
     {
-        using var writer = new Utf8StringWriter();
-        CreateWriter(format, options ?? new FormatOptions()).Write(records, writer);
-        return writer.ToString();
-    }
-
-    private sealed class Utf8StringWriter : StringWriter
-    {
-        public Utf8StringWriter() : base(CultureInfo.InvariantCulture) { }
-        public override Encoding Encoding => Encoding.UTF8;
+        using MemoryStream buffer = new MemoryStream();
+        CreateWriter(format, options?? new FormatOptions()).Write(records, buffer);
+        return Encoding.UTF8.GetString(buffer.ToArray());
     }
 }

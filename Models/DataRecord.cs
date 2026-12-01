@@ -2,7 +2,7 @@
  
 namespace DataConverter.Models;
 
-public class DataRecord
+public class DataRecord 
 {
     private Dictionary<string, object?> _values = new(StringComparer.Ordinal);
     private List<string> _order = new();
@@ -68,9 +68,7 @@ public class DataRecord
     public object? GetPath(string path)
     {
         if (path is null)
-        {
             throw new ArgumentNullException(nameof(path), "Имя поля не может быть null.");
-        }
 
         if (Contains(path))
             return Get(path);

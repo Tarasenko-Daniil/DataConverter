@@ -1,4 +1,4 @@
-using DataConverter.Exceptions;
+﻿using DataConverter.Exceptions;
 using DataConverter.Models;
 
 namespace DataConverter.Base;
