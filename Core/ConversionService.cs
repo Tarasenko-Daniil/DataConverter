@@ -2,10 +2,9 @@ namespace DataConverter.Core;
 
 using System.Text;
 using DataConverter.Formats;
-using DataConverter.Main;
 using DataConverter.Models;
 
-static class ConversionService
+public static class ConversionService
 {
     public static int ConvertFile(string input, string output, string from, string to, FormatOptions options)
     {
@@ -54,7 +53,7 @@ static class ConversionService
     }
 }
 
-sealed record RoundTripResult(
+public sealed record RoundTripResult(
     IReadOnlyList<DataRecord> Original,
     IReadOnlyList<DataRecord> Back,
     string ViaText,
