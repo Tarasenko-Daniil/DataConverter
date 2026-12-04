@@ -1,8 +1,8 @@
 ﻿using System.Globalization;
- 
+
 namespace DataConverter.Models;
 
-public class DataRecord 
+public class DataRecord
 {
     private Dictionary<string, object?> _values = new(StringComparer.Ordinal);
     private List<string> _order = new();
@@ -30,9 +30,9 @@ public class DataRecord
             return result;
         }
     }
- 
+
     public bool Contains(string name)
-    { 
+    {
         return _values.ContainsKey(name);
     }
 
@@ -42,18 +42,18 @@ public class DataRecord
             return _values[name];
 
         return null;
-    } 
+    }
 
     public void Set(string name, object? value)
     {
         if (name is null)
             throw new ArgumentNullException(nameof(name), "Имя поля не может быть null.");
-        
+
         if (_values.ContainsKey(name) == false)
             _order.Add(name);
         _values[name] = value;
     }
-    
+
     private static int ParseIndex(string segment, int listLength)
     {
         if (int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out var index) == false)
@@ -64,7 +64,7 @@ public class DataRecord
 
         return index;
     }
-    
+
     public object? GetPath(string path)
     {
         if (path is null)
@@ -97,7 +97,7 @@ public class DataRecord
 
         return current;
     }
-    
+
     public void SetPath(string path, object? value)
     {
         if (path is null)
